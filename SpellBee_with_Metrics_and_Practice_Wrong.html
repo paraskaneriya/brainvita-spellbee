@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Spelling Bee</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 660px;
+      margin: 30px auto;
+      padding: 16px;
+      text-align: center;
+      background-color: #f4f7f6;
+      color: #333;
+    }
+    .card {
+      background: white;
+      padding: 26px;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    /* Live Scoreboard */
+    .scoreboard {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .stat-box {
+      padding: 10px 6px;
+      border-radius: 10px;
+      background: #f8f9fa;
+      border: 1px solid #e0e0e0;
+    }
+    .stat-num {
+      font-size: 22px;
+      font-weight: bold;
+      display: block;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .stat-attempted .stat-num { color: #1565c0; }
+    .stat-correct .stat-num { color: #2e7d32; }
+    .stat-incorrect .stat-num { color: #c62828; }
+    .stat-skipped .stat-num { color: #ef6c00; }
+
+    button {
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      padding: 11px 16px;
+      font-size: 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin: 5px;
+      font-weight: bold;
+    }
+    button:disabled { background-color: #ccc; cursor: not-allowed; }
+    button.secondary { background-color: #2196F3; }
+    button.mic { background-color: #ff5722; }
+    button.stop { background-color: #d32f2f; display: none; }
+    button.hint { background-color: #ff9800; }
+    
+    /* Action buttons in Log Header */
+    .log-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+    button.small-btn {
+      font-size: 13px;
+      padding: 7px 12px;
+      margin: 0;
+    }
+    button.missed-btn { background-color: #8e24aa; }
+    button.download-btn { background-color: #00897b; }
+    button.reset-btn { background-color: #607d8b; }
+
+    .mode-banner {
+      display: none;
+      background: #f3e5f5;
+      color: #6a1b9a;
+      border: 1px solid #ce93d8;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    .mode-banner button {
+      background: #6a1b9a;
+      font-size: 12px;
+      padding: 4px 10px;
+      margin-left: 10px;
+    }
+
+    .status { margin-top: 16px; font-size: 16px; color: #555; min-height: 22px; }
+    .live-box {
+      margin: 14px auto;
+      padding: 12px;
+      min-height: 40px;
+      font-size: 30px;
+      font-weight: bold;
+      letter-spacing: 8px;
+      color: #37474f;
+      background: #f1f8e9;
+      border: 2px dashed #8bc34a;
+      border-radius: 10px;
+      display: none;
+    }
+    .feedback { font-size: 19px; font-weight: bold; margin-top: 14px; line-height: 1.5; }
+    .correct { color: #2e7d32; }
+    .wrong { color: #c62828; }
+    .revealed {
+      margin-top: 12px;
+      font-size: 24px;
+      letter-spacing: 5px;
+      font-weight: bold;
+      color: #1565c0;
+      background: #e3f2fd;
+      padding: 10px;
+      border-radius: 8px;
+      display: none;
+    }
+    input[type="file"] { margin: 10px 0; }
+
+    /* Live History Log */
+    .history-section {
+      margin-top: 24px;
+      text-align: left;
+      border-top: 2px solid #eee;
+      padding-top: 16px;
+    }
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .history-header h3 {
+      margin: 0;
+      font-size: 17px;
+      color: #333;
+    }
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    .history-table th, .history-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+    }
+    .history-table th {
+      background-color: #f8f9fa;
+      color: #555;
+      font-weight: 600;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: bold;
+      display: inline-block;
+    }
+    .badge-correct { background: #e8f5e9; color: #2e7d32; }
+    .badge-incorrect { background: #ffebee; color: #c62828; }
+    .badge-skipped { background: #fff3e0; color: #ef6c00; }
+    .empty-log { color: #888; font-size: 14px; text-align: center; padding: 12px 0; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>🐝 Voice Spelling Practice</h2>
+  
+  <!-- 1. CSV Upload -->
+  <div>
+    <label for="csvFile"><strong>Upload Words (.csv):</strong></label><br>
+    <input type="file" id="csvFile" accept=".csv,.txt" />
+  </div>
+
+  <!-- Missed Words Mode Banner -->
+  <div class="mode-banner" id="missedModeBanner">
+    🎯 Practicing Missed & Skipped Words
+    <button onclick="restoreFullList()">Return to Full List</button>
+  </div>
+
+  <p id="progress">Word 1 of 3</p>
+
+  <!-- 2. Live Scoreboard -->
+  <div class="scoreboard">
+    <div class="stat-box stat-attempted">
+      <span class="stat-num" id="attemptedCount">0</span>
+      <span class="stat-label">Attempted</span>
+    </div>
+    <div class="stat-box stat-correct">
+      <span class="stat-num" id="correctCount">0</span>
+      <span class="stat-label">Correct</span>
+    </div>
+    <div class="stat-box stat-incorrect">
+      <span class="stat-num" id="incorrectCount">0</span>
+      <span class="stat-label">Incorrect</span>
+    </div>
+    <div class="stat-box stat-skipped">
+      <span class="stat-num" id="skippedCount">0</span>
+      <span class="stat-label">Skipped</span>
+    </div>
+  </div>
+
+  <!-- 3. Controls -->
+  <div>
+    <button class="secondary" id="speakBtn" onclick="dictateWord()">🔊 Hear Word</button>
+    <button class="mic" id="listenBtn" onclick="startListening()">🎤 Spell Now</button>
+    <button class="stop" id="stopBtn" onclick="stopListening()">✅ Done Spelling</button>
+    <button class="hint" id="showBtn" onclick="revealSpelling()">👀 Show Spelling</button>
+    <button id="nextBtn" onclick="nextWord()">Next Word ➡️</button>
+  </div>
+
+  <!-- 4. Status, Live Spoken Letters, Revealed Spelling & Feedback -->
+  <div class="status" id="statusText">Click "Hear Word" to begin!</div>
+  <div class="live-box" id="liveLetters"></div>
+  <div class="revealed" id="revealedBox"></div>
+  <div class="feedback" id="feedbackText"></div>
+
+  <!-- 5. Live Attempt History & Report Actions -->
+  <div class="history-section">
+    <div class="history-header">
+      <h3>📋 Practice Log</h3>
+      <div class="log-actions">
+        <button class="small-btn missed-btn" id="practiceMissedBtn" onclick="practiceMissedWords()" disabled>🎯 Practice Missed (0)</button>
+        <button class="small-btn download-btn" id="downloadBtn" onclick="downloadReport()" disabled>📥 Download Report (.csv)</button>
+        <button class="small-btn reset-btn" onclick="resetSession()">🔄 Reset</button>
+      </div>
+    </div>
+    <div id="historyContainer">
+      <div class="empty-log">No words attempted yet. Click "Hear Word" or "Spell Now" to start!</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let fullWordList = ["apple", "elephant", "bicycle"];
+  let words = [...fullWordList];
+  let isMissedMode = false;
+
+  let currentIndex = 0;
+  let isListening = false;
+  let finalTranscript = "";
+  let interimTranscript = "";
+  let silenceTimer = null;
+
+  let currentWordResolved = false;
+  let attemptHistory = []; // Stores { word, spoken, status, timestamp }
+
+  const letterHomophones = {
+    "ay": "a", "eh": "a",
+    "bee": "b", "be": "b",
+    "see": "c", "sea": "c",
+    "dee": "d",
+    "ee": "e",
+    "ef": "f", "eff": "f",
+    "gee": "g", "ji": "g",
+    "aitch": "h", "atch": "h",
+    "eye": "i",
+    "jay": "j",
+    "kay": "k", "ok": "k",
+    "el": "l", "ell": "l",
+    "em": "m",
+    "en": "n",
+    "oh": "o", "owe": "o",
+    "pee": "p", "pea": "p",
+    "queue": "q", "cue": "q", "kyu": "q",
+    "are": "r", "ar": "r",
+    "ess": "s",
+    "tea": "t", "tee": "t",
+    "you": "u", "ewe": "u",
+    "vee": "v", "we": "v",
+    "doubleyou": "w", "doubleu": "w",
+    "ex": "x",
+    "why": "y",
+    "zed": "z", "zee": "z"
+  };
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition;
+
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'en-IN';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onstart = () => {
+      isListening = true;
+      finalTranscript = "";
+      interimTranscript = "";
+      document.getElementById('statusText').innerText = "🎤 Listening... Say each letter (auto-checks after 2.5s pause or click Done)";
+      document.getElementById('listenBtn').style.display = "none";
+      document.getElementById('stopBtn').style.display = "inline-block";
+      const liveBox = document.getElementById('liveLetters');
+      liveBox.innerText = "...";
+      liveBox.style.display = "block";
+    };
+
+    recognition.onresult = (event) => {
+      interimTranscript = "";
+      finalTranscript = "";
+
+      for (let i = 0; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          finalTranscript += " " + event.results[i][0].transcript;
+        } else {
+          interimTranscript += " " + event.results[i][0].transcript;
+        }
+      }
+
+      const combinedRaw = (finalTranscript + " " + interimTranscript).trim();
+      const liveParsed = normalizeSpokenLetters(combinedRaw);
+      document.getElementById('liveLetters').innerText = liveParsed ? liveParsed.toUpperCase() : "...";
+
+      clearTimeout(silenceTimer);
+      if (liveParsed.length > 0) {
+        silenceTimer = setTimeout(() => {
+          stopListening();
+        }, 2500);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error !== 'aborted') {
+        document.getElementById('statusText').innerText = "⚠️ Mic notice: " + event.error;
+      }
+      resetMicButtons();
+    };
+
+    recognition.onend = () => {
+      clearTimeout(silenceTimer);
+      resetMicButtons();
+      if (isListening) {
+        isListening = false;
+        const combinedRaw = (finalTranscript + " " + interimTranscript).trim();
+        const finalLetters = normalizeSpokenLetters(combinedRaw);
+        validateSpelling(combinedRaw, finalLetters);
+      }
+    };
+  } else {
+    document.getElementById('statusText').innerText = "Speech Recognition not supported. Please use Chrome or Edge.";
+  }
+
+  function resetMicButtons() {
+    document.getElementById('listenBtn').style.display = "inline-block";
+    document.getElementById('stopBtn').style.display = "none";
+  }
+
+  function normalizeSpokenLetters(raw) {
+    const cleaned = raw.toLowerCase()
+      .replace(/double\s+([a-z])/g, '$1$1')
+      .replace(/double\s+u/g, 'w')
+      .replace(/[^a-z\s]/g, ' ');
+
+    const tokens = cleaned.trim().split(/\s+/);
+    let result = "";
+
+    for (let token of tokens) {
+      if (!token) continue;
+      if (letterHomophones[token]) {
+        result += letterHomophones[token];
+      } else {
+        result += token;
+      }
+    }
+    return result;
+  }
+
+  function speakFeedback(message, rate = 0.95) {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.rate = rate;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  // Handle CSV Upload
+  document.getElementById('csvFile').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(event) {
+      const parsedWords = event.target.result
+        .split(/[\r\n,]+/)
+        .map(w => w.trim().replace(/[^a-zA-Z]/g, ''))
+        .filter(w => w.length > 0);
+
+      if (parsedWords.length > 0) {
+        fullWordList = parsedWords;
+        words = [...fullWordList];
+        isMissedMode = false;
+        document.getElementById('missedModeBanner').style.display = "none";
+        resetSession();
+        document.getElementById('statusText').innerText = "CSV loaded! Click 'Hear Word'.";
+      } else {
+        alert("No valid words found in the CSV file.");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  function updateProgress() {
+    document.getElementById('progress').innerText = `Word ${currentIndex + 1} of ${words.length}`;
+  }
+
+  function resetUI() {
+    document.getElementById('feedbackText').innerText = "";
+    document.getElementById('revealedBox').style.display = "none";
+    document.getElementById('revealedBox').innerText = "";
+    document.getElementById('liveLetters').style.display = "none";
+    document.getElementById('liveLetters').innerText = "";
+  }
+
+  function resetSession() {
+    if (isListening) {
+      isListening = false;
+      recognition.abort();
+    }
+    window.speechSynthesis.cancel();
+    currentIndex = 0;
+    currentWordResolved = false;
+    attemptHistory = [];
+    resetUI();
+    updateProgress();
+    renderTracking();
+    document.getElementById('statusText').innerText = "Session reset! Click 'Hear Word' to begin.";
+  }
+
+  // Get unique missed/skipped words that haven't been spelled correctly afterwards
+  function getMissedWordsList() {
+    const statusByWord = new Map();
+    for (const entry of attemptHistory) {
+      statusByWord.set(entry.word.toLowerCase(), entry.status);
+    }
+    const missed = [];
+    for (const [word, status] of statusByWord.entries()) {
+      if (status === 'incorrect' || status === 'skipped') {
+        missed.push(word);
+      }
+    }
+    return missed;
+  }
+
+  // Switch active word queue to only missed/skipped words
+  function practiceMissedWords() {
+    const missedWords = getMissedWordsList();
+    if (missedWords.length === 0) return;
+
+    if (isListening) {
+      isListening = false;
+      recognition.abort();
+    }
+
+    words = missedWords;
+    isMissedMode = true;
+    currentIndex = 0;
+    currentWordResolved = false;
+
+    document.getElementById('missedModeBanner').style.display = "block";
+    resetUI();
+    updateProgress();
+    dictateWord();
+  }
+
+  // Return to full uploaded/default word list
+  function restoreFullList() {
+    if (isListening) {
+      isListening = false;
+      recognition.abort();
+    }
+    words = [...fullWordList];
+    isMissedMode = false;
+    currentIndex = 0;
+    currentWordResolved = false;
+
+    document.getElementById('missedModeBanner').style.display = "none";
+    resetUI();
+    updateProgress();
+    document.getElementById('statusText').innerText = "Returned to full word list! Click 'Hear Word'.";
+  }
+
+  // Export Practice Log & Summary Stats to CSV file
+  function downloadReport() {
+    if (attemptHistory.length === 0) return;
+
+    const correct = attemptHistory.filter(i => i.status === 'correct').length;
+    const incorrect = attemptHistory.filter(i => i.status === 'incorrect').length;
+    const skipped = attemptHistory.filter(i => i.status === 'skipped').length;
+    const attempted = correct + incorrect;
+
+    const csvRows = [
+      ["Attempt #", "Target Word", "Spoken Spelling", "Result", "Time"],
+      ...attemptHistory.map((item, idx) => [
+        idx + 1,
+        item.word,
+        item.spoken,
+        item.status.toUpperCase(),
+        item.timestamp
+      ]),
+      [],
+      ["Summary Metric", "Count"],
+      ["Total Attempted", attempted],
+      ["Correct", correct],
+      ["Incorrect", incorrect],
+      ["Skipped", skipped]
+    ];
+
+    const csvContent = csvRows
+      .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const dateStr = new Date().toISOString().slice(0, 10);
+
+    link.href = url;
+    link.download = `spelling-report-${dateStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function recordResult(word, spoken, status) {
+    attemptHistory.push({
+      word: word.toUpperCase(),
+      spoken: spoken ? spoken.toUpperCase() : "—",
+      status: status,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    });
+    currentWordResolved = true;
+    renderTracking();
+  }
+
+  function renderTracking() {
+    const correct = attemptHistory.filter(item => item.status === 'correct').length;
+    const incorrect = attemptHistory.filter(item => item.status === 'incorrect').length;
+    const skipped = attemptHistory.filter(item => item.status === 'skipped').length;
+    const attempted = correct + incorrect;
+
+    document.getElementById('attemptedCount').innerText = attempted;
+    document.getElementById('correctCount').innerText = correct;
+    document.getElementById('incorrectCount').innerText = incorrect;
+    document.getElementById('skippedCount').innerText = skipped;
+
+    // Update Practice Missed & Download buttons
+    const missedWords = getMissedWordsList();
+    const missedBtn = document.getElementById('practiceMissedBtn');
+    missedBtn.innerText = `🎯 Practice Missed (${missedWords.length})`;
+    missedBtn.disabled = missedWords.length === 0;
+
+    document.getElementById('downloadBtn').disabled = attemptHistory.length === 0;
+
+    const container = document.getElementById('historyContainer');
+    if (attemptHistory.length === 0) {
+      container.innerHTML = `<div class="empty-log">No words attempted yet. Click "Hear Word" or "Spell Now" to start!</div>`;
+      return;
+    }
+
+    const rows = [...attemptHistory].reverse().map((item, idx) => {
+      const attemptNum = attemptHistory.length - idx;
+      let badgeHtml = '';
+      if (item.status === 'correct') {
+        badgeHtml = `<span class="badge badge-correct">✅ Correct</span>`;
+      } else if (item.status === 'incorrect') {
+        badgeHtml = `<span class="badge badge-incorrect">❌ Incorrect</span>`;
+      } else {
+        badgeHtml = `<span class="badge badge-skipped">⏭️ Skipped</span>`;
+      }
+
+      return `
+        <tr>
+          <td>${attemptNum}</td>
+          <td><strong>${item.word}</strong></td>
+          <td>${item.spoken}</td>
+          <td>${badgeHtml}</td>
+        </tr>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Word</th>
+            <th>She Spelled</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function dictateWord() {
+    const word = words[currentIndex];
+    document.getElementById('statusText').innerText = "Listen carefully, then click 'Spell Now'.";
+    speakFeedback(word, 0.85);
+  }
+
+  function startListening() {
+    if (!recognition) return;
+    window.speechSynthesis.cancel();
+    resetUI();
+    recognition.start();
+  }
+
+  function stopListening() {
+    if (!recognition || !isListening) return;
+    clearTimeout(silenceTimer);
+    recognition.stop();
+  }
+
+  function validateSpelling(rawTranscript, spokenLetters) {
+    const target = words[currentIndex].toLowerCase();
+    const feedbackEl = document.getElementById('feedbackText');
+    const revealedBox = document.getElementById('revealedBox');
+
+    if (!spokenLetters) {
+      document.getElementById('statusText').innerText = "⚠️ Didn't hear any letters. Click 'Spell Now' and try again.";
+      document.getElementById('liveLetters').style.display = "none";
+      return;
+    }
+
+    document.getElementById('statusText').innerText = `Finished listening!`;
+    document.getElementById('liveLetters').innerText = spokenLetters.toUpperCase();
+
+    revealedBox.innerText = "Correct: " + target.toUpperCase();
+    revealedBox.style.display = "block";
+
+    if (spokenLetters === target) {
+      feedbackEl.innerHTML = `✅ Great job! <strong>${target.toUpperCase()}</strong> is completely correct!`;
+      feedbackEl.className = "feedback correct";
+      speakFeedback(`Great job! ${target} is correct!`);
+      recordResult(target, spokenLetters, 'correct');
+    } else {
+      const mistakeDetail = findFirstMistake(target, spokenLetters);
+      feedbackEl.innerHTML = `❌ Not quite!<br>${mistakeDetail}`;
+      feedbackEl.className = "feedback wrong";
+
+      const spacedCorrect = target.toUpperCase().split('').join(', ');
+      speakFeedback(`Not quite. ${mistakeDetail} The correct spelling of ${target} is: ${spacedCorrect}.`, 0.9);
+      recordResult(target, spokenLetters, 'incorrect');
+    }
+  }
+
+  function findFirstMistake(target, spoken) {
+    const minLen = Math.min(target.length, spoken.length);
+
+    for (let i = 0; i < minLen; i++) {
+      if (target[i] !== spoken[i]) {
+        return `Mistake at letter #${i + 1}: you said "${spoken[i].toUpperCase()}" instead of "${target[i].toUpperCase()}".`;
+      }
+    }
+
+    if (spoken.length < target.length) {
+      return `You stopped early after "${spoken.toUpperCase()}" — it has ${target.length} letters.`;
+    }
+    return `You added extra letters at the end — it only has ${target.length} letters.`;
+  }
+
+  function revealSpelling() {
+    const target = words[currentIndex].toUpperCase();
+    const revealedBox = document.getElementById('revealedBox');
+    const feedbackEl = document.getElementById('feedbackText');
+
+    revealedBox.innerText = target;
+    revealedBox.style.display = "block";
+    feedbackEl.innerHTML = `📖 Correct spelling: <strong>${target}</strong>`;
+    feedbackEl.className = "feedback";
+
+    if (!currentWordResolved) {
+      recordResult(words[currentIndex], "Shown Hint", 'skipped');
+    }
+
+    const spacedLetters = target.split('').join(', ');
+    speakFeedback(`${words[currentIndex]} is spelled: ${spacedLetters}`, 0.85);
+  }
+
+  function nextWord() {
+    if (isListening) {
+      isListening = false;
+      recognition.abort();
+    }
+
+    if (!currentWordResolved) {
+      recordResult(words[currentIndex], "—", 'skipped');
+    }
+
+    currentIndex = (currentIndex + 1) % words.length;
+    currentWordResolved = false;
+    updateProgress();
+    resetUI();
+    dictateWord();
+  }
+</script>
+
+</body>
+</html>
